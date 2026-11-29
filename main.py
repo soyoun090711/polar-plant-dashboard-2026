@@ -31,7 +31,6 @@ html, body, [class*="css"] {
 # ─────────────────────────────────────────────
 @st.cache_data
 def read_csv(file):
-    """utf-8-sig → cp949 순서로 시도하여 CSV를 읽는다."""
     data = file.getvalue()
     for enc in ("utf-8-sig", "cp949"):
         try:
@@ -42,10 +41,9 @@ def read_csv(file):
 
 
 # ─────────────────────────────────────────────
-# 열 이름 표준화 (KeyError 방지)
+# 열 이름 표준화
 # ─────────────────────────────────────────────
 def std_cols(df):
-    """학교마다 다른 열 이름을 표준 이름으로 바꾼다."""
     df = df.copy()
     df.columns = [str(c).strip() for c in df.columns]
 
@@ -79,7 +77,6 @@ def std_cols(df):
 
     df = df.rename(columns=rename)
 
-    # 숫자 변환
     for c in df.columns:
         if c in ("time", "개체번호"):
             continue
@@ -94,11 +91,9 @@ def std_cols(df):
             if num.notna().mean() >= 0.5:
                 df[c] = num
 
-    # 생중량이 없고 지상부+지하부 질량이 있으면 계산
     if "생중량" not in df.columns and {"지상부 질량", "지하부 질량"} <= set(df.columns):
         df["생중량"] = df["지상부 질량"] + df["지하부 질량"]
 
-    # 시간 파싱
     if "time" in df.columns:
         t = df["time"].astype(str).str.strip()
         parsed = pd.to_datetime(t, errors="coerce", format="mixed")
@@ -118,11 +113,9 @@ def std_cols(df):
 # 학교명 추출
 # ─────────────────────────────────────────────
 def extract_school_name(filename):
-    """파일명 앞부분에서 학교명을 추출한다."""
     if filename is None:
         return ""
     name = os.path.basename(filename)
-    # '_' 또는 ' ' 기준으로 앞부분을 학교명으로 간주
     parts = name.replace(".csv", "").split("_")
     if len(parts) >= 2:
         return parts[0] + " " + parts[1] if len(parts[0]) <= 6 else parts[0]
@@ -133,7 +126,6 @@ def extract_school_name(filename):
 # 추세선 추가 함수
 # ─────────────────────────────────────────────
 def add_trendline(fig, x, y, color="red"):
-    """np.polyfit으로 추세선을 그려서 기존 figure에 추가한다."""
     mask = x.notna() & y.notna()
     x_clean = x[mask]
     y_clean = y[mask]
@@ -194,7 +186,9 @@ if growth_file is not None:
         except Exception as e:
             st.warning(f"⚠️ 생육 데이터 읽기 중 오류: {e}")
 
-school_name = extract_school_name(env_file.name if env_file else (growth_file.name if growth_file else None))
+school_name = extract_school_name(
+    env_file.name if env_file else (growth_file.name if growth_file else None)
+)
 
 
 # ─────────────────────────────────────────────
@@ -227,8 +221,7 @@ with tab1:
         if not env_df.empty:
             env_cols = [c for c in ["temperature", "humidity", "ph", "ec"] if c in env_df.columns]
             env_cols_str = ", ".join(env_cols) if env_cols else "없음"
-            time_col_present = "time" in env_df.columns
-            if time_col_present:
+            if "time" in env_df.columns:
                 t_min = env_df["time"].min()
                 t_max = env_df["time"].max()
                 period_str = f"{t_min.strftime('%Y-%m-%d')} ~ {t_max.strftime('%Y-%m-%d')}"
@@ -266,7 +259,6 @@ with tab1:
 
         col1, col2, col3, col4 = st.columns(4)
 
-        # 총 개체수
         if not growth_df.empty and "개체번호" in growth_df.columns:
             n_ind = growth_df["개체번호"].nunique()
         elif not growth_df.empty:
@@ -275,21 +267,18 @@ with tab1:
             n_ind = None
         col1.metric("총 개체 수", f"{n_ind}개체" if n_ind is not None else "—")
 
-        # 평균 온도
         if not env_df.empty and "temperature" in env_df.columns:
             temp_mean = env_df["temperature"].dropna().mean()
             col2.metric("평균 온도", f"{temp_mean:.1f}°C")
         else:
             col2.metric("평균 온도", "—")
 
-        # 평균 습도
         if not env_df.empty and "humidity" in env_df.columns:
             hum_mean = env_df["humidity"].dropna().mean()
             col3.metric("평균 습도", f"{hum_mean:.1f}%")
         else:
             col3.metric("평균 습도", "—")
 
-        # 평균 생중량
         if not growth_df.empty and "생중량" in growth_df.columns:
             gw_mean = growth_df["생중량"].dropna().mean()
             col4.metric("평균 생중량", f"{gw_mean:.2f}g")
@@ -342,45 +331,44 @@ with tab2:
                     daily["date"] = pd.to_datetime(daily["date"])
 
                     n_daily_plots = len(daily_cols)
-                    if n_daily_plots > 0:
-                        fig_daily = make_subplots(
-                            rows=n_daily_plots,
-                            cols=1,
-                            shared_xaxes=True,
-                            vertical_spacing=0.08,
-                            subplot_titles=[
-                                "온도(°C)",
-                                "습도(%)",
-                                "pH",
-                                "EC(mS/cm)",
-                            ]
-                            [:n_daily_plots],
+                    fig_daily = make_subplots(
+                        rows=n_daily_plots,
+                        cols=1,
+                        shared_xaxes=True,
+                        vertical_spacing=0.08,
+                        subplot_titles=[
+                            "온도(°C)",
+                            "습도(%)",
+                            "pH",
+                            "EC(mS/cm)",
+                        ]
+                        [:n_daily_plots],
+                    )
+
+                    colors = ["#e74c3c", "#3498db", "#2ecc71", "#f39c12"]
+                    for i, col_name in enumerate(daily_cols):
+                        fig_daily.add_trace(
+                            go.Scatter(
+                                x=daily["date"],
+                                y=daily[col_name],
+                                mode="lines+markers",
+                                name=col_name,
+                                line=dict(color=colors[i % len(colors)], width=2),
+                                marker=dict(size=4),
+                                hovertemplate="%{x|%Y-%m-%d}<br>%{y:.2f}<extra></extra>",
+                            ),
+                            row=i + 1,
+                            col=1,
                         )
 
-                        colors = ["#e74c3c", "#3498db", "#2ecc71", "#f39c12"]
-                        for i, col_name in enumerate(daily_cols):
-                            fig_daily.add_trace(
-                                go.Scatter(
-                                    x=daily["date"],
-                                    y=daily[col_name],
-                                    mode="lines+markers",
-                                    name=col_name,
-                                    line=dict(color=colors[i % len(colors)], width=2),
-                                    marker=dict(size=4),
-                                    hovertemplate="%{x|%Y-%m-%d}<br>%{y:.2f}<extra></extra>",
-                                ),
-                                row=i + 1,
-                                col=1,
-                            )
-
-                        fig_daily.update_layout(
-                            height=200 * n_daily_plots + 50,
-                            font=dict(family="Malgun Gothic, Apple SD Gothic Neo, sans-serif"),
-                            showlegend=False,
-                            margin=dict(l=40, r=20, t=40, b=40),
-                        )
-                        fig_daily.update_xaxes(tickformat="%m-%d", row=n_daily_plots, col=1)
-                        st.plotly_chart(fig_daily, width="stretch")
+                    fig_daily.update_layout(
+                        height=200 * n_daily_plots + 50,
+                        font=dict(family="Malgun Gothic, Apple SD Gothic Neo, sans-serif"),
+                        showlegend=False,
+                        margin=dict(l=40, r=20, t=40, b=40),
+                    )
+                    fig_daily.update_xaxes(tickformat="%m-%d", row=n_daily_plots, col=1)
+                    st.plotly_chart(fig_daily, width="stretch")
                 else:
                     st.info("일별 시계열을 그릴 숫자 열이 없습니다.")
             else:
@@ -412,7 +400,6 @@ with tab3:
         else:
             st.header(f"📊 {school_name} 생육 결과 분석")
 
-            # 바닥글 용어 설명
             with st.expander("📌 통계 용어 간단 설명"):
                 st.markdown(
                     """
@@ -433,7 +420,6 @@ with tab3:
                     gw_max_idx = gw_data.idxmax()
                     gw_min_idx = gw_data.idxmin()
 
-                    # 개체번호는 원래 값 그대로 표시
                     max_id = growth_df.loc[gw_max_idx, "개체번호"] if "개체번호" in growth_df.columns else "?"
                     min_id = growth_df.loc[gw_min_idx, "개체번호"] if "개체번호" in growth_df.columns else "?"
 
@@ -477,6 +463,186 @@ with tab3:
                             y=vals.values,
                             name=metric_label,
                             marker=dict(color="#2ecc71"),
-                            hovertemplate="개체 %{x}<br>%{y:.2f}<extra
+                            hovertemplate="개체 %{x}<br>%{y:.2f}<extra></extra>",
+                        )
+                    )
+                    fig_bar.update_layout(
+                        title=f"개체별 {metric_label} 비교",
+                        xaxis_title="개체번호",
+                        yaxis_title=metric_label,
+                        font=dict(family="Malgun Gothic, Apple SD Gothic Neo, sans-serif"),
+                        showlegend=False,
+                        margin=dict(l=40, r=20, t=40, b=40),
+                    )
+                    fig_bar.update_xaxes(tickangle=45)
+                    st.plotly_chart(fig_bar, width="stretch")
 
-_(새로고침으로 응답이 중단되었습니다)_
+            # ── 생중량 분포 (박스플롯) ──
+            st.subheader("생중량 분포 (박스플롯)")
+            if "생중량" in growth_df.columns:
+                gw_for_box = growth_df["생중량"].dropna()
+                if len(gw_for_box) >= 2:
+                    fig_box = go.Figure()
+                    fig_box.add_trace(
+                        go.Box(
+                            y=gw_for_box.values,
+                            name="생중량",
+                            fillcolor="#3498db",
+                            line=dict(color="#2980b9"),
+                            hovertemplate="생중량: %{y:.2f}g<extra></extra>",
+                        )
+                    )
+                    fig_box.update_layout(
+                        title="개체별 생중량 분포",
+                        yaxis_title="생중량(g)",
+                        font=dict(family="Malgun Gothic, Apple SD Gothic Neo, sans-serif"),
+                        showlegend=False,
+                        margin=dict(l=40, r=20, t=40, b=40),
+                    )
+                    st.plotly_chart(fig_box, width="stretch")
+
+                    # 기본 통계
+                    gw_vals = growth_df["생중량"].dropna()
+                    if len(gw_vals) >= 2:
+                        gw_mean = gw_vals.mean()
+                        gw_std = gw_vals.std()
+                        gw_cv = (gw_std / gw_mean) * 100 if gw_mean > 0 else 0
+
+                        st.markdown(
+                            f"""
+**📊 생중량 기초 통계**
+- 평균: **{gw_mean:.2f}g**
+- 표준편차: **{gw_std:.2f}g**
+  - *(표준편차: 값들이 평균에서 얼마나 퍼져 있는지 나타내는 값)*
+- 변동계수(CV): **{gw_cv:.1f}%**
+  - *(CV: 표준편차를 평균으로 나눈 값, 단위가 다른 데이터끼리 비교할 때 사용)*
+                            """
+                        )
+                else:
+                    st.info("생중량 데이터가 2개 미만이라 분포 그래프를 표시할 수 없습니다.")
+            else:
+                st.info("생중량 열이 없어 분포 그래프를 표시할 수 없습니다.")
+
+            # ── 상관관계 분석 (산점도 + 추세선) ──
+            st.subheader("상관관계 분석 (산점도 + 추세선)")
+
+            corr_pairs = [
+                ("잎 수", "생중량"),
+                ("지상부 길이", "생중량"),
+            ]
+
+            for x_label, y_label in corr_pairs:
+                if x_label not in growth_df.columns or y_label not in growth_df.columns:
+                    st.info(f"{x_label} 또는 {y_label} 열이 없어 이 분석을 표시할 수 없습니다.")
+                    continue
+
+                subset = growth_df[[x_label, y_label]].dropna()
+                if len(subset) < 2:
+                    st.info(f"{x_label}과 {y_label} 데이터가 2개 미만이라 분석을 표시할 수 없습니다.")
+                    continue
+
+                x_vals = subset[x_label]
+                y_vals = subset[y_label]
+
+                fig_scatter = go.Figure()
+                fig_scatter.add_trace(
+                    go.Scatter(
+                        x=x_vals,
+                        y=y_vals,
+                        mode="markers",
+                        marker=dict(size=8, color="#2ecc71", opacity=0.7),
+                        name="데이터",
+                        hovertemplate=f"{x_label}: %{{x:.1f}}<br>{y_label}: %{{y:.2f}}<extra></extra>",
+                    )
+                )
+                add_trendline(fig_scatter, x_vals, y_vals, color="#e74c3c")
+
+                # 상관계수 계산
+                r = np.corrcoef(x_vals, y_vals)[0, 1]
+
+                fig_scatter.update_layout(
+                    title=f"{x_label} vs {y_label}<br><sup>상관계수 r = {r:.3f}</sup>",
+                    xaxis_title=x_label,
+                    yaxis_title=y_label,
+                    font=dict(family="Malgun Gothic, Apple SD Gothic Neo, sans-serif"),
+                    margin=dict(l=40, r=20, t=60, b=40),
+                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+                )
+                st.plotly_chart(fig_scatter, width="stretch")
+
+                direction = "강한 양의 상관" if r > 0.7 else ("약한 양의 상관" if r > 0.3 else ("강한 음의 상관" if r < -0.7 else ("약한 음의 상관" if r < -0.3 else "상관 거의 없음")))
+                st.markdown(
+                    f"""
+**📌 {x_label} vs {y_label} 상관계수**
+- 상관계수 r = **{r:.3f}**
+  - *(상관계수: 두 변수가 함께 움직이는 정도, -1 ~ +1)*
+- 해석: **{direction}**
+  - *(r이 1에 가까우면 함께 증가, -1에 가까우면 하나는 증가하나는 감소)*
+                    """
+                )
+
+            # ── 상위 25% vs 하위 25% 비교 ──
+            st.subheader("생중량 상위 25% vs 하위 25% 개체 비교")
+            if "생중량" in growth_df.columns:
+                gw_sorted = growth_df[["개체번호", "생중량"]].dropna().sort_values("생중량", ascending=False).reset_index(drop=True)
+                n = len(gw_sorted)
+                if n >= 4:
+                    q1_idx = int(n * 0.25)
+                    q3_idx = int(n * 0.75)
+
+                    top25 = gw_sorted.iloc[:q3_idx]
+                    bottom25 = gw_sorted.iloc[-q3_idx:]
+
+                    top_mean = top25["생중량"].mean()
+                    bottom_mean = bottom25["생중량"].mean()
+
+                    col_t1, col_t2 = st.columns(2)
+
+                    with col_t1:
+                        st.markdown("### 🔝 상위 25%")
+                        st.metric("평균 생중량", f"{top_mean:.2f}g")
+                        st.dataframe(
+                            top25[["개체번호", "생중량"]].reset_index(drop=True)
+                            .rename(columns={"index": "순위", "개체번호": "개체번호", "생중량": "생중량(g)"}),
+                            width="stretch",
+                            use_container_width=True,
+                        )
+
+                    with col_t2:
+                        st.markdown("### 🔻 하위 25%")
+                        st.metric("평균 생중량", f"{bottom_mean:.2f}g")
+                        st.dataframe(
+                            bottom25[["개체번호", "생중량"]].reset_index(drop=True)
+                            .rename(columns={"개체번호": "개체번호", "생중량": "생중량(g)"}),
+                            width="stretch",
+                            use_container_width=True,
+                        )
+
+                    diff = top_mean - bottom_mean
+                    st.markdown(
+                        f"""
+**📊 비교 요약**
+- 상위 25% 평균 생중량: **{top_mean:.2f}g**
+- 하위 25% 평균 생중량: **{bottom_mean:.2f}g**
+- 차이: **{diff:.2f}g**
+                        """
+                    )
+                else:
+                    st.info("개체 수가 4개 미만이라 상위/하위 25% 비교를 표시할 수 없습니다.")
+            else:
+                st.info("생중량 열이 없어 상위/하위 25% 비교를 표시할 수 없습니다.")
+
+            # ── 원본 테이블 + 다운로드 ──
+            with st.expander("📄 생육 데이터 원본 + CSV 다운로드"):
+                st.dataframe(growth_df, width="stretch", use_container_width=True)
+
+                csv_bytes = growth_df.to_csv(index=False).encode("utf-8-sig")
+                st.download_button(
+                    label="📥 생육 데이터 CSV 다운로드",
+                    data=csv_bytes,
+                    file_name=f"{school_name.replace(' ', '_')}_생육결과데이터.csv",
+                    mime="text/csv",
+                )
+
+    except Exception as e:
+        st.warning(f"⚠️ 이 부분은 데이터 형식 때문에 표시하지 못했어요: {e}")
