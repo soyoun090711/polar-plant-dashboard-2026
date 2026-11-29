@@ -1,5 +1,5 @@
+# requirements.txt
 streamlit
 pandas
-plotly
 numpy
-scipy
+plotly
